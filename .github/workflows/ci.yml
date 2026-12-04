@@ -42,6 +42,9 @@ jobs:
       - name: Check import boundaries
         run: pnpm check:boundaries
 
+      - name: Check the API spec copy against the live /v1 spec
+        run: pnpm check:spec
+
       - name: Audit dependencies
         run: pnpm audit --audit-level=high
 

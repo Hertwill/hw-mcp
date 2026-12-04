@@ -262,6 +262,11 @@ export interface paths {
                     stock_status?: "instock" | "outofstock";
                     /** @description Filter by shipping region */
                     shipping_region?: string;
+                    /**
+                     * @description Only products that can be sold to this country (ISO 3166-1 alpha-2, matched against `sellable_countries`).
+                     * @example DE
+                     */
+                    ships_to?: string;
                     /** @description Comma-separated attribute values to filter by */
                     attributes?: string;
                 };
@@ -287,12 +292,12 @@ export interface paths {
                          *           "sku": "OCT-001",
                          *           "description": "Premium organic cotton t-shirt",
                          *           "brand": {
-                         *             "id": 5,
+                         *             "id": "5",
                          *             "name": "EcoWear",
                          *             "slug": "ecowear",
-                         *             "description": ""
+                         *             "description": null
                          *           },
-                         *           "price": 29.99,
+                         *           "price": null,
                          *           "sale_price": null,
                          *           "stock": 50,
                          *           "stock_status": "instock",
@@ -321,6 +326,12 @@ export interface paths {
                          *           "total": 234,
                          *           "page_count": 5
                          *         },
+                         *         "pricing": {
+                         *           "authenticated": false,
+                         *           "included": false,
+                         *           "reason": "authentication_required",
+                         *           "message": "price and sale_price are null because wholesale pricing is available only to authenticated callers. Send a valid API key as `Authorization: Bearer hw_live_...` to receive prices."
+                         *         },
                          *         "request_id": "550e8400-e29b-41d4-a716-446655440000"
                          *       }
                          *     }
@@ -329,7 +340,9 @@ export interface paths {
                             data?: components["schemas"]["Product"][];
                             meta?: {
                                 pagination?: components["schemas"]["Pagination"];
+                                /** @description Counts per value for brand, collection, category, shipping_regions, sellable_countries, attributes, attribute_values and stock_status, within the current filters. */
                                 facets?: unknown[];
+                                pricing?: components["schemas"]["PricingMeta"];
                                 request_id?: string;
                             };
                         };
@@ -384,6 +397,11 @@ export interface paths {
                     stock_status?: "instock" | "outofstock";
                     /** @description Filter by shipping region */
                     shipping_region?: string;
+                    /**
+                     * @description Only products that can be sold to this country (ISO 3166-1 alpha-2, matched against `sellable_countries`).
+                     * @example DE
+                     */
+                    ships_to?: string;
                     /** @description Comma-separated attribute values to filter by */
                     attributes?: string;
                 };
@@ -403,7 +421,9 @@ export interface paths {
                             data?: components["schemas"]["Product"][];
                             meta?: {
                                 pagination?: components["schemas"]["Pagination"];
+                                /** @description Counts per value for brand, collection, category, shipping_regions, sellable_countries, attributes, attribute_values and stock_status, within the current filters. */
                                 facets?: unknown[];
+                                pricing?: components["schemas"]["PricingMeta"];
                                 request_id?: string;
                             };
                         };
@@ -441,7 +461,10 @@ export interface paths {
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Return the description in this language (upper case; lower case is also accepted). Names are not translated. Without a translation the stored description comes back; `meta.lang` names the language returned. */
+                    lang?: "EN" | "BG" | "CZ" | "DE" | "DK" | "EE" | "ES" | "FI" | "FR" | "GR" | "HR" | "HU" | "IT" | "LT" | "LV" | "NL" | "PL" | "PT" | "RO" | "SE" | "SK";
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -459,6 +482,9 @@ export interface paths {
                         "application/json": {
                             data?: components["schemas"]["Product"];
                             meta?: {
+                                pricing?: components["schemas"]["PricingMeta"];
+                                /** @description The language `description` is in: the requested `lang` when a translation exists, else `EN`. */
+                                lang?: string;
                                 request_id?: string;
                             };
                         };
@@ -466,6 +492,15 @@ export interface paths {
                 };
                 /** @description Product not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Invalid query parameters (a `lang` outside the listed codes) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -493,7 +528,10 @@ export interface paths {
         /** Get product by slug */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Return the description in this language (upper case; lower case is also accepted). Names are not translated. Without a translation the stored description comes back; `meta.lang` names the language returned. */
+                    lang?: "EN" | "BG" | "CZ" | "DE" | "DK" | "EE" | "ES" | "FI" | "FR" | "GR" | "HR" | "HU" | "IT" | "LT" | "LV" | "NL" | "PL" | "PT" | "RO" | "SE" | "SK";
+                };
                 header?: never;
                 path: {
                     slug: string;
@@ -511,6 +549,9 @@ export interface paths {
                         "application/json": {
                             data?: components["schemas"]["Product"];
                             meta?: {
+                                pricing?: components["schemas"]["PricingMeta"];
+                                /** @description The language `description` is in: the requested `lang` when a translation exists, else `EN`. */
+                                lang?: string;
                                 request_id?: string;
                             };
                         };
@@ -518,6 +559,15 @@ export interface paths {
                 };
                 /** @description Product not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Invalid query parameters (a `lang` outside the listed codes) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -636,7 +686,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List brands */
+        /**
+         * List brands
+         * @description List all brands, including their marketing material links (`logo`, `cover`, `marketing_assets_url`) and shipping origin country.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -670,6 +723,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/brands/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get brand by ID
+         * @description Retrieve a single brand, including its marketing material links (`logo`, `cover`, `marketing_assets_url`) and shipping origin country.
+         */
+        get: operations["getBrandById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/brands/{id}/shipping-price-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a brand's shipping price lists
+         * @description Returns the brand's shipping price lists (coverage tag + per origin→destination rate), same as the storefront. Use these rates to estimate delivery costs to your customers before importing a brand's products.
+         */
+        get: operations["getBrandShippingPriceLists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/import-list": {
         parameters: {
             query?: never;
@@ -683,6 +776,7 @@ export interface paths {
                 query?: {
                     page?: components["parameters"]["page"];
                     per_page?: components["parameters"]["per_page"];
+                    /** @description Filters the list to one status slice per call. When omitted, defaults to `not-synced` — products not yet synced to your store. Already-synced products are therefore absent from the default response; request them with `status=synced`. The `synced` and `not-synced` slices are exact complements, so the two together cover the complete import list. */
                     status?: "not-synced" | "syncing" | "synced" | "sync-failed" | "approved" | "rejected" | "pending" | "approval-required";
                     order_by?: "added_dt" | "name" | "price";
                     order?: "asc" | "desc";
@@ -698,7 +792,14 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["ImportListItem"][];
+                            meta?: {
+                                pagination?: components["schemas"]["Pagination"];
+                            };
+                        };
+                    };
                 };
                 /** @description Missing or invalid API key */
                 401: {
@@ -791,11 +892,33 @@ export interface paths {
                          *           "variation_ids": [
                          *             2001,
                          *             2002
+                         *           ],
+                         *           "variations": [
+                         *             {
+                         *               "id": 151,
+                         *               "dropship_id": 2001,
+                         *               "sku": "2075-51",
+                         *               "gtin": "5901234123457"
+                         *             },
+                         *             {
+                         *               "id": 152,
+                         *               "dropship_id": 2002,
+                         *               "sku": "2075-50",
+                         *               "gtin": null
+                         *             }
                          *           ]
                          *         },
                          *         {
                          *           "product_id": 456,
-                         *           "status": "already_exists"
+                         *           "status": "already_exists",
+                         *           "variations": [
+                         *             {
+                         *               "id": 310,
+                         *               "dropship_id": 1544,
+                         *               "sku": "ABC-1",
+                         *               "gtin": null
+                         *             }
+                         *           ]
                          *         },
                          *         {
                          *           "product_id": 789,
@@ -810,7 +933,10 @@ export interface paths {
                                 /** @enum {string} */
                                 status?: "added" | "already_exists" | "not_found" | "error";
                                 parent_id?: number;
+                                /** @description Record ids of variation rows CREATED by this call only (rows that already existed are omitted) — use `variations` for the complete, paired set. */
                                 variation_ids?: number[];
+                                /** @description ALL of this store's import-list variation records for the product (present on `added` and `already_exists`), pairing each catalog variation id with its `dropship_id` for POST /v1/sync/products. The pairing is NOT positional — never infer it from array order. */
+                                variations?: components["schemas"]["ImportListVariation"][];
                             }[];
                         };
                     };
@@ -934,20 +1060,35 @@ export interface paths {
                     /**
                      * @example {
                      *       "product_id": 123,
-                     *       "default_store_markup": 1.5
+                     *       "default_store_markup": 24.99,
+                     *       "variations": [
+                     *         {
+                     *           "id": 151,
+                     *           "dropship_id": 2001,
+                     *           "default_store_markup": 24.99
+                     *         },
+                     *         {
+                     *           "id": 152,
+                     *           "dropship_id": 2002,
+                     *           "default_store_markup": 24.99
+                     *         }
+                     *       ]
                      *     }
                      */
                     "application/json": {
-                        /** @description Product ID to sync */
+                        /** @description Catalog product id — the `id` field of an ImportListItem (NOT its `product_id` record id). */
                         product_id: number;
-                        /** @description Price markup percentage (e.g., 1.5 for 50% markup) */
+                        /** @description Your ABSOLUTE selling price for the product in your store's currency (e.g. 24.99) — NOT a markup multiplier or percentage. A value below the wholesale `price` is rejected with 422 PRICE_BELOW_COST (a below-cost price almost always means a multiplier like 1.5 was sent where a price belongs). */
                         default_store_markup: number;
                         currency?: string;
                         lang?: string;
-                        /** @description Required for products with variants */
+                        /** @description Required for products with variants — one entry per variant to publish. Read the (id, dropship_id) pairs from the `variations` array on GET /v1/import-list or POST /v1/import-list/products; the pairing is NOT positional, and a mismatched pair is rejected with 422. */
                         variations?: {
+                            /** @description Catalog variation id (`variations[].id` on the catalog product). */
                             id: number;
+                            /** @description Import-list record id of the variation — the `dropship_id` paired with this `id` in the import-list `variations` array. Must match; a wrong pair returns 422 VALIDATION_ERROR. */
                             dropship_id: number;
+                            /** @description Absolute selling price for this variation (same semantics as the top-level field). */
                             default_store_markup: number;
                         }[];
                     };
@@ -1009,7 +1150,18 @@ export interface paths {
                 /**
                  * @description Validation error. Possible causes:
                  *     - No store platform connected — connect at hertwill.com/account/integration.
-                 *     - Variations are required but not provided for a product with variants.
+                 *     - Variations are required but not provided (or provided as an empty
+                 *       array) for a product with variants.
+                 *     - PRICE_BELOW_COST: a `default_store_markup` (selling price) is below the
+                 *       product's wholesale `price`. The field is an absolute price, not a
+                 *       markup multiplier — send e.g. 24.99, not 1.5.
+                 *     - A `variations[].id` does not belong to the product — use the catalog
+                 *       product's `variations[].id`.
+                 *     - A `variations[].dropship_id` does not match the import-list record
+                 *       for that variation, or no import-list record exists for it — read
+                 *       the pairs from the `variations` array on
+                 *       POST /v1/import-list/products (idempotent; re-adding returns the
+                 *       pairs and re-creates any missing variation records).
                  */
                 422: {
                     headers: {
@@ -1019,8 +1171,80 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /**
+                 * @description The sync could not be queued (transient infrastructure failure). The capacity
+                 *     slot was released — retry the request. Re-submitting a product that is already
+                 *     queued or syncing is safe and idempotent (returns 202 "Sync already in progress").
+                 */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sync/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Store sync health
+         * @description Returns the store-level sync health (healthy / degraded / disabled), per-status counts, and the failing-product subset (each carrying its derived error_class). Scope is always the authenticated API key's store; any client-supplied store_id is ignored. The response exposes only contract-safe derived fields — never the raw error payload or internal columns.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Store sync health */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["StoreSyncHealth"];
+                        };
+                    };
+                };
+                /** @description Missing or invalid API key */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Store not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1370,63 +1594,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/brands/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get brand by ID
-         * @description Retrieve a single brand, including its marketing material links (logo, cover, marketing_assets_url) and shipping origin country.
-         */
-        get: operations["getBrandById"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/brands/{id}/shipping-price-lists": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get a brand's shipping price lists
-         * @description Returns the brand's shipping price lists (coverage tag + per origin->destination rate).
-         */
-        get: operations["getBrandShippingPriceLists"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        StoreSyncHealth: {
+            /** @description Internal store identifier. */
+            store_id: number;
+            /**
+             * @description Store-level health (see §2).
+             * @enum {string}
+             */
+            health: "healthy" | "degraded" | "disabled";
+            /** @description Per-store product totals by status bucket (see §4). */
+            counts: {
+                synced?: number;
+                syncing?: number;
+                failed?: number;
+                pending?: number;
+            };
+            /** @description The sync-failed product subset only (not the full catalog). Bounded to document safe response expectations for stores with many failures. */
+            products?: components["schemas"]["ProductSyncStatus"][];
+        };
+        ProductSyncStatus: {
+            /** @description The remote-platform product id (DropshipProduct.external_id). Null before first sync. */
+            external_id: string | null;
+            /**
+             * @description Per-product sync status (see §1).
+             * @enum {string}
+             */
+            status: "synced" | "syncing" | "sync-failed" | "approved" | "pending" | "rejected" | "approval-required";
+            /**
+             * @description Derived failure classification (see §3). Non-null only when status is sync-failed. Never the raw error payload.
+             * @enum {string|null}
+             */
+            error_class?: "PRODUCT_NOT_FOUND" | "STORE_UNAVAILABLE" | "STORE_NOT_FOUND" | "SHOPIFY_VARIANT_LIMIT" | "RATE_LIMITED" | "AUTH_FAILED" | "PRICE_BELOW_COST" | "UNKNOWN" | null;
+            /**
+             * Format: date-time
+             * @description Last successful sync. Presence ⇒ status synced.
+             */
+            last_sync_date?: string | null;
+            /**
+             * Format: date-time
+             * @description Sync run started. Set with null last_sync_date ⇒ status syncing.
+             */
+            start_sync_date?: string | null;
+            /**
+             * Format: date-time
+             * @description Sync run finished (success or failure).
+             */
+            end_sync_date?: string | null;
+        };
+        /** @description GET /v1/products and /v1/products/search return the search-index subset. The product-data fields (mpn, recommended_retail_price, country_of_origin, weight_g, shipping_weight_g, dimensions_mm, net_content, material, fibre_composition, ships_from_country, packages, multipack_quantity, is_bundle, price_updated_at, inventory_updated_at, battery, ingredients, recommended_age_group, sales_window, dispatch_days, returns, warranty, size_guide, usage_instructions, care_instructions, safety_warnings, documents, languages, image_details) are on the detail and slug endpoints only. GET /v1/products/slug/{slug} omits brand, collections, categories and shipping_regions. */
         Product: {
             id?: number;
             slug?: string;
             name?: string;
             description?: string;
             sku?: string;
-            /** @description Price in EUR */
-            price?: number;
+            /** @description GTIN (EAN/UPC barcode) of a product WITHOUT variations. `null` when unknown, and always `null` for a variable product — its barcodes live on `variations[].gtin`. Returned by every product endpoint; on GET /v1/products and GET /v1/products/search it comes from the search index and is `null` for variable products there too. */
+            gtin?: string | null;
+            /** @description Wholesale Price in EUR (excl. VAT) — the single price charged to merchants. Login-gated: `null` unless the request carries a valid API key (`Authorization: Bearer hw_live_...`). When null, see the response's `meta.pricing` for the reason. */
+            price?: number | null;
+            /** @description Optional temporary sale price (EUR, excl. VAT). When set and lower than `price`, it is the effective wholesale price charged. Login-gated like `price` (`null` for keyless callers). */
             sale_price?: number | null;
             stock?: number | null;
             /** @enum {string} */
             stock_status?: "instock" | "outofstock";
-            brand?: components["schemas"]["Brand"];
+            brand?: components["schemas"]["Brand"] | null;
             images?: {
                 featured?: string | null;
                 gallery?: string[];
@@ -1442,6 +1677,22 @@ export interface components {
                 name?: string;
                 slug?: string;
             }[];
+            /** @description The category's path from the top level down to `category` (breadcrumbs). GET /v1/products/{id} only. */
+            categories?: {
+                id?: number;
+                name?: string;
+                slug?: string;
+            }[] | null;
+            /**
+             * @description ISO 3166-1 alpha-2 countries this product can be sold to: its price list has a priced lane there and neither the brand nor the product excludes the country. `shipping_regions` is derived from this set. `null` while not computed yet. On list/search it comes from the search index and may lag a brand or price-list edit by up to a day. Filter with `ships_to`.
+             * @example [
+             *       "DE",
+             *       "EE",
+             *       "FI",
+             *       "GB"
+             *     ]
+             */
+            sellable_countries?: string[] | null;
             shipping_regions?: {
                 code?: string;
                 name?: string;
@@ -1451,12 +1702,138 @@ export interface components {
             created_at?: string;
             /** Format: date-time */
             updated_at?: string | null;
+            /** @description Manufacturer part number: the brand's own product code. Detail and slug endpoints only, like every product-data field below. */
+            mpn?: string | null;
+            /** @description The brand's recommended retail price in EUR (incl. VAT), from its own shop. Public, unlike the Wholesale Price. */
+            recommended_retail_price?: number | null;
+            /** @description Where the item is manufactured (customs origin), ISO 3166-1 alpha-2. */
+            country_of_origin?: string | null;
+            /** @description Weight of the item itself, in grams. */
+            weight_g?: number | null;
+            /** @description Packed weight as shipped, in grams. */
+            shipping_weight_g?: number | null;
+            /** @description Assembled item, in millimetres; `null` when no dimension is known. */
+            dimensions_mm?: components["schemas"]["Dimensions"] | null;
+            /** @description Net content (125 ml, 250 g), for unit pricing. */
+            net_content?: components["schemas"]["NetContent"] | null;
+            /** @description Primary material (oak, cotton, silicone). */
+            material?: string | null;
+            /** @description Textile fibre composition, e.g. "95 % cotton, 5 % elastane". */
+            fibre_composition?: string | null;
+            /** @description Where the order is physically dispatched from, ISO 3166-1 alpha-2. `null` when not recorded. */
+            ships_from_country?: string | null;
+            /** @description The cartons the item ships in, one entry per carton. */
+            packages?: components["schemas"]["Package"][] | null;
+            /** @description Identical items in one sellable unit (a 6-pack is 6). */
+            multipack_quantity?: number | null;
+            /** @description Different products sold together as one set (a gift set). */
+            is_bundle?: boolean | null;
+            /**
+             * Format: date-time
+             * @description When the Wholesale Price last changed. Not populated yet, `null` today.
+             */
+            price_updated_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the stock last changed. Not populated yet, `null` today.
+             */
+            inventory_updated_at?: string | null;
+            /** @description Whether the item contains or comes with a battery (carriers restrict lithium). */
+            battery?: {
+                included?: boolean;
+                /** @description Battery type, e.g. "AA" or "lithium-ion". */
+                type?: string | null;
+            } | null;
+            /** @description Cosmetics only, the INCI ingredient list. */
+            ingredients?: string | null;
+            /** @description Shopify Standard Product Taxonomy age group value, e.g. "3 years or older". `null` while not recorded. */
+            recommended_age_group?: string | null;
+            /** @description A seasonal or limited product's sales period; `null` when it sells all year. */
+            sales_window?: {
+                /** Format: date */
+                start?: string | null;
+                /** Format: date */
+                end?: string | null;
+            } | null;
+            /** @description Business days from order to dispatch: the product's own value, else its brand's default. `made_to_order` is true when the item is made after the order. `null` when nothing is recorded. */
+            dispatch_days?: {
+                min?: number | null;
+                max?: number | null;
+                made_to_order?: boolean | null;
+            } | null;
+            /** @description The brand's returns; `null` when the product has no known brand. */
+            returns?: components["schemas"]["Returns"] | null;
+            warranty?: {
+                months?: number;
+                terms?: string | null;
+            } | null;
+            /** @description A link to the brand's size guide, a size table (rows of cells), or both. */
+            size_guide?: {
+                url?: string | null;
+                table?: string[][] | null;
+            } | null;
+            /** @description How to use the item. */
+            usage_instructions?: string | null;
+            /** @description Washing and cleaning instructions. */
+            care_instructions?: string | null;
+            /** @description Safety warnings, in English. */
+            safety_warnings?: string | null;
+            /** @description Manuals, assembly guides, safety sheets and declarations of conformity. */
+            documents?: {
+                /** @enum {string} */
+                type?: "assembly" | "manual" | "safety_sheet" | "declaration_of_conformity" | "other";
+                url?: string;
+                /** @description ISO 639-1, lower case. */
+                language?: string | null;
+            }[] | null;
+            /** @description Languages (ISO 639-1, lower case) on the packaging, in the instructions and in the safety information. `null` when none is recorded. */
+            languages?: {
+                packaging?: string[] | null;
+                instructions?: string[] | null;
+                safety_information?: string[] | null;
+            } | null;
+            /** @description The product's stored images in gallery order (featured first, the order `images` lists them), with pixel size, alt text and the 800 / 1600 px renders. */
+            image_details?: components["schemas"]["ImageDetail"][];
+        };
+        /** @description The published returns policy for this brand (hertwill.com/resources/returns-refunds). `accepted` is false for the brands that take no returns; the merchant handles those returns themselves. `window_days` and `shipping_cost` are `null` then, and also for a brand that runs its own returns (its terms, not Hertwill's). */
+        Returns: {
+            accepted?: boolean;
+            /** @description Days from the order date to return an unused item. */
+            window_days?: number | null;
+            /**
+             * @description The return label costs what the outbound shipping cost.
+             * @enum {string|null}
+             */
+            shipping_cost?: "same_as_shipping" | null;
+        };
+        DayRange: {
+            min?: number | null;
+            max?: number | null;
+        };
+        ImageDetail: {
+            url?: string;
+            /** @description Pixel size of the stored file; `null` until it has been read. */
+            size?: {
+                width?: number;
+                height?: number;
+            } | null;
+            /** @description Alt text, "<brand> <product name>" plus ", photo N" after the first image. */
+            alt?: string | null;
+            /** @description Renders keyed by the longer side in pixels; `null` for a file not on our image host. */
+            sizes?: {
+                800?: string;
+                1600?: string;
+            } | null;
         };
         Variation: {
             id?: number;
             name?: string;
             sku?: string;
-            price?: number;
+            /** @description GTIN (EAN/UPC barcode) of this variation; `null` when unknown. Present on the detail and slug endpoints (list/search responses carry no variations). */
+            gtin?: string | null;
+            /** @description Wholesale Price in EUR (excl. VAT) — the single price charged to merchants. Login-gated: `null` unless the request carries a valid API key. See the response's `meta.pricing`. */
+            price?: number | null;
+            /** @description Optional temporary sale price (EUR, excl. VAT). Login-gated like `price` (`null` for keyless callers). */
             sale_price?: number | null;
             image?: string | null;
             stock?: number | null;
@@ -1466,6 +1843,40 @@ export interface components {
                 name?: string;
                 value?: string;
             }[];
+            /** @description Manufacturer part number: the brand's own product code. `null` means as the product. */
+            mpn?: string | null;
+            /** @description The brand's recommended retail price in EUR (incl. VAT), from its own shop. Public, unlike the Wholesale Price. `null` means as the product. */
+            recommended_retail_price?: number | null;
+            /** @description Where the item is manufactured (customs origin), ISO 3166-1 alpha-2. `null` means as the product. */
+            country_of_origin?: string | null;
+            /** @description Weight of the item itself, in grams. `null` means as the product. */
+            weight_g?: number | null;
+            /** @description Packed weight as shipped, in grams. `null` means as the product. */
+            shipping_weight_g?: number | null;
+            /** @description Assembled variant, in millimetres. `null` means as the product; an inner `null` means that axis is as the product. */
+            dimensions_mm?: components["schemas"]["Dimensions"] | null;
+            /** @description Net content (125 ml, 250 g), for unit pricing. `null` means as the product. */
+            net_content?: components["schemas"]["NetContent"] | null;
+            /** @description Primary material (oak, cotton, silicone). `null` means as the product. */
+            material?: string | null;
+            /** @description Textile fibre composition, e.g. "95 % cotton, 5 % elastane". `null` means as the product. */
+            fibre_composition?: string | null;
+        };
+        Dimensions: {
+            length?: number | null;
+            width?: number | null;
+            height?: number | null;
+        };
+        NetContent: {
+            value?: number;
+            /** @enum {string|null} */
+            unit?: "mg" | "g" | "kg" | "ml" | "cl" | "l" | "cm" | "m" | "sqm" | "cbm" | "ct" | null;
+        };
+        Package: {
+            length_mm?: number;
+            width_mm?: number;
+            height_mm?: number;
+            weight_g?: number;
         };
         Category: {
             id?: string;
@@ -1490,12 +1901,159 @@ export interface components {
             cover?: string | null;
             /** @description Link to the brand's downloadable marketing materials (banners, promo images, product photography) for use in your store. */
             marketing_assets_url?: string | null;
+            /** @description EU GPSR (General Product Safety Regulation) responsible-person contact for this brand's supplier. `null` when no record is on file, or when the request is not authenticated with an API key (this field is only populated for API-key-authenticated callers). */
+            gpsr?: {
+                /** @description Legal/company name of the responsible person. */
+                company_name?: string;
+                /** @description Contact email of the responsible person. */
+                email?: string;
+                /** @description Postal address of the responsible person. */
+                address?: string;
+            } | null;
+            /** @description The brand's responsible person in the EU, for a brand based outside the EU. API-key callers only, like `gpsr`; `null` otherwise or when not on file. */
+            responsible_person?: {
+                company_name?: string;
+                email?: string;
+                address?: string;
+            } | null;
+            /** @description The brand's returns. API-key callers only; `null` otherwise. */
+            return_policy?: components["schemas"]["Returns"] | null;
+            /** @description The brand's default business days from order to dispatch (a product may override it). API-key callers only; `null` otherwise or when not recorded. */
+            dispatch_days?: components["schemas"]["DayRange"] | null;
+            /** @description How shops may use the brand's photos. API-key callers only. */
+            media_rights?: {
+                terms?: string;
+                url?: string | null;
+            } | null;
+            /** @description Whether the brand's products carry GTINs at all. API-key callers only. */
+            has_gtins?: boolean | null;
+            /** @description Where the brand allows its products to be sold, per channel (amazon, ebay, etsy, bol, zalando, tiktok_shop, own_store); a channel left out is unknown. API-key callers only. */
+            channels?: {
+                [key: string]: {
+                    /** @enum {string} */
+                    status?: "allowed" | "blocked" | "unknown";
+                    reason?: string | null;
+                };
+            } | null;
+            /** @description Whether the brand makes private-label versions. API-key callers only. */
+            private_label?: {
+                /** @enum {string} */
+                available?: "yes" | "no" | "on_request";
+                min_quantity?: number | null;
+                notes?: string | null;
+            } | null;
+        };
+        /** @description A single origin→destination shipping rate lane. */
+        ShippingPrice: {
+            id?: number | null;
+            /** @description ISO-2 origin country code (the brand's shipping origin). */
+            origin_iso_code?: string;
+            /** @description ISO-2 destination country code. */
+            dest_iso_code?: string;
+            /** @description Shipping price for this lane in EUR. `null` when no rate is defined for the destination, OR when the caller is not API-key-authenticated (login-gated like product pricing — see the response's `meta.pricing`). */
+            price?: number | null;
+            /** @description Human-readable origin country name. */
+            origin_country?: string;
+            /** @description Human-readable destination country name. */
+            destination_country?: string;
+            /** @description Business days in transit on this lane, after dispatch; `null` while not recorded. */
+            delivery_days?: components["schemas"]["DayRange"] | null;
+        };
+        /** @description A brand's shipping price list. The `name` is a coverage tag (e.g. "EU", "EU · UK · USA"). `shipping_prices` holds one rate per origin→destination lane. */
+        ShippingPriceList: {
+            id?: number;
+            /** @description Coverage tag for the list (e.g. "EU", "EU · UK · USA"). */
+            name?: string;
+            /** @description True when the brand has at least one public product on this list that ships per item (large/extra-large size class), so shipping is charged per unit rather than once per order. */
+            per_item?: boolean;
+            shipping_prices?: components["schemas"]["ShippingPrice"][];
         };
         Pagination: {
             page?: number;
             per_page?: number;
             total?: number;
             page_count?: number;
+        };
+        /** @description Present in `meta` on every price-bearing response (products, product search, product detail, brand shipping price-lists). Tells you whether wholesale prices were included and, when withheld, how to unlock them. Lets you distinguish "no price on file" (a real `null` field) from "price withheld — authenticate" (this envelope, `included: false`). */
+        PricingMeta: {
+            /** @description Whether the request carried a valid API key. */
+            authenticated: boolean;
+            /** @description Whether wholesale prices were included in this response. `false` means every price field is `null` because the caller is unauthenticated. `true` means prices are included — though an individual field may still be a genuine `null` (e.g. no sale price, or no rate for a shipping lane). */
+            included: boolean;
+            /**
+             * @description Why pricing was withheld. Only present when `included` is false.
+             * @enum {string}
+             */
+            reason?: "authentication_required";
+            /** @description Human-readable explanation and how to authenticate. Only present when `included` is false. */
+            message?: string;
+        };
+        /**
+         * @description A product staged in the user's import list. `id` is the upstream
+         *     Hertwill catalog product id — pass it as `product_id` to
+         *     sync_products / get_sync_jobs. `product_id` is the storefront-side
+         *     import-list record id (internal bookkeeping; no public endpoint
+         *     accepts it). `status` is the sync lifecycle state for this item.
+         */
+        ImportListItem: {
+            /** @description Upstream Hertwill catalog product id. This is the value to send as `product_id` to POST /v1/sync/products and GET /v1/sync/jobs/{productId}. */
+            id?: number;
+            /** @description Storefront-side import-list record id (internal bookkeeping — NOT accepted by the sync endpoints; use `id` there). */
+            product_id?: number;
+            name?: string;
+            description?: string;
+            sku?: string;
+            /** @description GTIN (EAN/UPC barcode) of a product WITHOUT variations. `null` when unknown, and always `null` for a variable product — its barcodes live on `variations[].gtin`. */
+            gtin?: string | null;
+            slug?: string;
+            /** @description Wholesale Price in EUR (excl. VAT) — what the merchant pays Hertwill for the product. */
+            price?: number;
+            /** @description Optional temporary sale price (EUR, excl. VAT). When set and lower than `price`, it is the effective wholesale price charged. */
+            sale_price?: number | null;
+            stock?: number | null;
+            /** @enum {string} */
+            stock_status?: "instock" | "outofstock";
+            brand?: components["schemas"]["Brand"] | null;
+            category?: components["schemas"]["Category"];
+            collections?: {
+                id?: number;
+                name?: string;
+                slug?: string;
+            }[];
+            images?: {
+                featured?: string | null;
+                gallery?: string[];
+            };
+            currency?: string;
+            lang?: string;
+            /** @description The merchant's ABSOLUTE selling price for this product in the store currency — not a markup multiplier or percentage. */
+            default_store_markup?: number | null;
+            /** @description This store's import-list variation records. Each entry pairs the catalog variation id (`id` — the same value as `variations[].id` in GET /v1/products/{id}) with its import-list record id (`dropship_id`). POST /v1/sync/products requires BOTH values per variation. The complete PAIRING appears only here and in the POST /v1/import-list/products `variations` array (its `variation_ids` field carries unpaired record ids for freshly-inserted rows only), and it is NOT positional — always read it, never infer it. Empty for simple products. Note this endpoint's default `status=not-synced` filter — pass an explicit `status` to find already-synced products. */
+            variations?: components["schemas"]["ImportListVariation"][];
+            /**
+             * @description Sync lifecycle status (formerly `sync_status`).
+             * @enum {string}
+             */
+            status?: "not-synced" | "syncing" | "synced" | "sync-failed" | "approved" | "rejected" | "pending" | "approval-required";
+            /** Format: date-time */
+            added_at?: string | null;
+            /** Format: date-time */
+            last_sync_date?: string | null;
+            /** Format: date-time */
+            start_sync_date?: string | null;
+            /** Format: date-time */
+            end_sync_date?: string | null;
+        };
+        /** @description One import-list variation record: the (catalog variation id, import-list record id) pair that POST /v1/sync/products requires in `variations[]`. `sku` and `gtin` are included so the mapping can be verified independently. */
+        ImportListVariation: {
+            /** @description Catalog variation id — matches `variations[].id` in GET /v1/products/{id}. Send as `variations[].id` when syncing. */
+            id: number;
+            /** @description Import-list record id for this variation in YOUR store. Send as `variations[].dropship_id` when syncing. Its pairing with `id` is not derivable from any other field — always read the pair from a `variations` array. */
+            dropship_id: number;
+            /** @description The variation's SKU, for verifying the mapping. */
+            sku?: string | null;
+            /** @description GTIN (EAN/UPC barcode) of this variation; `null` when unknown. */
+            gtin?: string | null;
         };
         Error: {
             error?: {
@@ -1506,29 +2064,6 @@ export interface components {
             meta?: {
                 request_id?: string;
             };
-        };
-        /** @description A single origin->destination shipping rate lane. */
-        ShippingPrice: {
-            id?: number | null;
-            /** @description ISO-2 origin country code (the brand's shipping origin). */
-            origin_iso_code?: string;
-            /** @description ISO-2 destination country code. */
-            dest_iso_code?: string;
-            /** @description Shipping price for this lane in EUR. null when no rate is defined for the destination. */
-            price?: number | null;
-            /** @description Human-readable origin country name. */
-            origin_country?: string;
-            /** @description Human-readable destination country name. */
-            destination_country?: string;
-        };
-        /** @description A brand's shipping price list. The name is a coverage tag (e.g. "EU", "EU . UK . USA"). shipping_prices holds one rate per origin->destination lane. */
-        ShippingPriceList: {
-            id?: number;
-            /** @description Coverage tag for the list (e.g. "EU", "EU . UK . USA"). */
-            name?: string;
-            /** @description True when the brand has at least one public product on this list that ships per item (large/extra-large size class). */
-            per_item?: boolean;
-            shipping_prices?: components["schemas"]["ShippingPrice"][];
         };
     };
     responses: never;
@@ -1602,6 +2137,7 @@ export interface operations {
                     "application/json": {
                         data?: components["schemas"]["ShippingPriceList"][];
                         meta?: {
+                            pricing?: components["schemas"]["PricingMeta"];
                             request_id?: string;
                         };
                     };

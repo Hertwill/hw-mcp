@@ -37,6 +37,8 @@
     "check:key-reads": "bash scripts/check-key-reads.sh",
     "check:key-leakage": "bash scripts/check-key-leakage.sh",
     "check:boundaries": "bash scripts/check-import-boundaries.sh",
+    "check:spec": "node scripts/check-spec.mjs",
+    "spec:refresh": "node scripts/check-spec.mjs --write",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
