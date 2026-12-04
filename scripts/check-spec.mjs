@@ -14,8 +14,9 @@ try {
   live = await res.json();
 } catch (err) {
   // No answer is not a difference: do not block a pull request on an API restart.
+  // A refresh that did not happen is a failure.
   console.warn(`SKIPPED: could not read ${URL} (${err.message}).`);
-  process.exit(0);
+  process.exit(process.argv.includes("--write") ? 1 : 0);
 }
 
 if (process.argv.includes("--write")) {

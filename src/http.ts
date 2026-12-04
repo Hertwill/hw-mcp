@@ -158,22 +158,31 @@ export class GuestCap {
     }
   }
 
-  private take(key: string, limit: number, windowMs: number): number {
+  private ceilingLoggedUntil = 0;
+
+  /** Seconds until `key` has room for `calls` more, 0 when it has room now. Counts nothing. */
+  private wait(key: string, limit: number, calls: number): number {
     const now = this.now();
-    let c = this.counts.get(key);
-    if (!c || c.resetAt <= now) {
-      c = { n: 0, resetAt: now + windowMs };
-      this.counts.set(key, c);
-    }
-    c.n += 1;
-    return c.n > limit ? Math.ceil((c.resetAt - now) / 1000) : 0;
+    const c = this.counts.get(key);
+    if (!c || c.resetAt <= now) return calls > limit ? 60 : 0;
+    return c.n + calls > limit ? Math.ceil((c.resetAt - now) / 1000) : 0;
   }
 
-  /** Counts `calls` guest calls. Returns 0 when allowed, else the seconds to wait. */
+  private add(key: string, calls: number, windowMs: number): void {
+    const now = this.now();
+    const c = this.counts.get(key);
+    if (c && c.resetAt > now) c.n += calls;
+    else this.counts.set(key, { n: calls, resetAt: now + windowMs });
+  }
+
+  /**
+   * Returns 0 and counts the calls when every budget has room for all of them.
+   * Else returns the seconds to wait and counts nothing: a refused call must
+   * not use the budget of the other guests.
+   */
   check(ip: string | undefined, calls: number): number {
     const now = this.now();
-    // Bounded: past the ceiling no new name is made, so a day holds at most
-    // 2 names for each allowed call.
+    // Bounded: only admitted calls make a name, and the ceiling limits those.
     if (this.counts.size > 20_000) {
       for (const [k, c] of this.counts)
         if (c.resetAt <= now) this.counts.delete(k);
@@ -181,24 +190,24 @@ export class GuestCap {
     const shared = ip !== undefined && this.shared.check(ip, family(ip));
     const who = shared ? "shared" : ip ? budgetKey(ip) : "unknown";
     const limits = shared ? GUEST_LIMITS.shared : GUEST_LIMITS.perAddress;
-    let waitSeconds = 0;
-    for (let i = 0; i < calls; i++) {
-      const ceiling = this.take("d:all", GUEST_LIMITS.ceilingDay, DAY);
-      if (ceiling) {
-        if (this.counts.get("d:all")?.n === GUEST_LIMITS.ceilingDay + 1)
-          logger.error(
-            { event: "guest_ceiling_reached", limit: GUEST_LIMITS.ceilingDay },
-            "guest_ceiling_reached",
-          );
-        return ceiling;
-      }
-      waitSeconds = Math.max(
-        waitSeconds,
-        this.take(`m:${who}`, limits.minute, MINUTE),
-        this.take(`d:${who}`, limits.day, DAY),
+    const ceiling = this.wait("d:all", GUEST_LIMITS.ceilingDay, calls);
+    if (ceiling && now >= this.ceilingLoggedUntil) {
+      this.ceilingLoggedUntil = now + ceiling * 1000;
+      logger.error(
+        { event: "guest_ceiling_reached", limit: GUEST_LIMITS.ceilingDay },
+        "guest_ceiling_reached",
       );
     }
-    return waitSeconds;
+    const waitSeconds = Math.max(
+      ceiling,
+      this.wait(`m:${who}`, limits.minute, calls),
+      this.wait(`d:${who}`, limits.day, calls),
+    );
+    if (waitSeconds) return waitSeconds;
+    this.add("d:all", calls, DAY);
+    this.add(`m:${who}`, calls, MINUTE);
+    this.add(`d:${who}`, calls, DAY);
+    return 0;
   }
 }
 
@@ -221,11 +230,14 @@ const rpcError = (message: string) => ({
 async function readBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const chunk of req) {
+  // destroyOnReturn false: leaving the loop must not close the socket, or the
+  // caller never gets the 400.
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new Error("body too large");
+    if (size > MAX_BODY_BYTES) break;
     chunks.push(chunk);
   }
+  if (size > MAX_BODY_BYTES) throw new Error("body too large");
   return JSON.parse(Buffer.concat(chunks).toString());
 }
 
@@ -316,17 +328,21 @@ export function createHttpApp(config: Config): HttpApp {
         body = await readBody(req);
       } catch (err) {
         logger.debug({ err, correlationId }, "mcp_bad_body");
+        // The rest of an oversized body is not read, so this connection ends here.
         return json(
           res,
           400,
           rpcError("The body must be JSON of at most 1 MB."),
+          { Connection: "close" },
         );
       }
       const messages = (Array.isArray(body) ? body : [body]) as Array<{
         method?: unknown;
         params?: { name?: unknown };
       }>;
-      methods = messages.map((m) => String(m?.method ?? "response"));
+      methods = messages.map((m) =>
+        typeof m?.method === "string" ? m.method : "response",
+      );
       const call = messages.find((m) => m?.method === "tools/call");
       if (typeof call?.params?.name === "string") tool = call.params.name;
 

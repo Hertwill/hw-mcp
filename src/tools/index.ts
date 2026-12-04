@@ -42,12 +42,16 @@ export function registerPublicTools(server: McpServer, deps: ToolDeps): void {
 export function registerAuthenticatedTools(
   server: McpServer,
   deps: ToolDeps,
+  readOnly = false,
 ): void {
   registerListImportList(server, deps);
+  registerGetSyncJobs(server, deps);
+  // The hosted server lists no write tool until a write can be confirmed
+  // there: the confirm step needs a session, and that server has none (HER-1088).
+  if (readOnly) return;
   registerAddToImportList(server, deps);
   registerRemoveFromImportList(server, deps);
   registerSyncProducts(server, deps);
-  registerGetSyncJobs(server, deps);
 }
 
 export type { ToolDeps } from "./types.js";

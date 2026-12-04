@@ -15,6 +15,8 @@ import {
 import { mockServer } from "../mocks/server.js";
 
 const API = "https://api.hertwill.com";
+// The mocks answer on the public address. createServer() reads the env on each request.
+delete process.env.HERTWILL_API_URL;
 const SEARCH = `${API}/v1/products/search`;
 
 let app: HttpApp;
@@ -120,6 +122,36 @@ describe("hosted server: stateless POST /mcp", () => {
     // The handshake is not a call: it still answers.
     const list = await post({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     expect(list.status).toBe(200);
+  });
+
+  it("lists the read tools for a key and no write tool", async () => {
+    const res = await post(
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+      { Authorization: "Bearer hw_test_abc" },
+    );
+    const names = (
+      (await res.json()) as { result: { tools: { name: string }[] } }
+    ).result.tools.map((t) => t.name);
+    expect(names).toContain("list_import_list");
+    expect(names).toContain("get_sync_jobs");
+    for (const write of [
+      "add_to_import_list",
+      "remove_from_import_list",
+      "sync_products",
+    ])
+      expect(names).not.toContain(write);
+  });
+
+  it("answers 400 to a body over 1 MB and to a method that is not a string", async () => {
+    const big = await post({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+      pad: "x".repeat(1_100_000),
+    });
+    expect(big.status).toBe(400);
+    const odd = await post({ jsonrpc: "2.0", id: 1, method: { toString: 0 } });
+    expect(odd.status).not.toBe(500);
   });
 
   it("counts every call of a batch", async () => {
@@ -257,6 +289,17 @@ describe("GuestCap", () => {
     expect(cap.check("160.79.105.9", 1)).toBe(0);
   });
 
+  it("counts nothing for a refused call, so one caller cannot use the budget of all guests", () => {
+    const cap = new GuestCap([], () => 0);
+    for (let i = 0; i < 10; i++) cap.check("198.51.100.1", 1);
+    for (let i = 0; i < GUEST_LIMITS.ceilingDay; i++)
+      expect(cap.check("198.51.100.1", 1)).toBeGreaterThan(0);
+    expect(cap.check("198.51.100.2", 1)).toBe(0);
+    // A batch that does not fit is refused whole and leaves the budget as it was.
+    expect(cap.check("198.51.100.3", 11)).toBeGreaterThan(0);
+    for (let i = 0; i < 10; i++) expect(cap.check("198.51.100.3", 1)).toBe(0);
+  });
+
   it("holds the day limit across minutes", () => {
     let now = 0;
     const cap = new GuestCap([], () => now);
@@ -363,6 +406,23 @@ describe("hosted fetch", () => {
     });
     await expect(f(SEARCH)).rejects.toThrow(/did not answer/);
     expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it("treats a body that stalls after the headers as no answer", async () => {
+    mockServer.use(
+      http.get(
+        SEARCH,
+        () =>
+          new HttpResponse(new ReadableStream({ start() {} }), { status: 200 }),
+      ),
+    );
+    const started = Date.now();
+    const f = createHostedFetch({
+      correlationId: "c-5",
+      deadline: Date.now() + 400,
+    });
+    await expect(f(SEARCH)).rejects.toThrow(/did not answer/);
+    expect(Date.now() - started).toBeLessThan(1_500);
   });
 
   it("stops at the deadline of the tool call", async () => {

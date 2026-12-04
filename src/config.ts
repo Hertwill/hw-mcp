@@ -7,7 +7,13 @@ const ConfigSchema = z
     transport: z.enum(["stdio", "http"]).default("stdio"),
     httpPort: z.coerce.number().int().min(1).max(65535).default(3000),
     /** Where `/v1` is. The hosted server sets the internal address (`http://backend-api:3000`). */
-    apiUrl: z.string().url().optional(),
+    apiUrl: z
+      .string()
+      .regex(
+        /^https?:\/\/[^\s/]+/,
+        "HERTWILL_API_URL must start with http:// or https://",
+      )
+      .optional(),
     production: z.boolean(),
   })
   .refine((c) => !(c.transport === "http" && c.production && !c.apiUrl), {

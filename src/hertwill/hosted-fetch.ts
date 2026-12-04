@@ -6,6 +6,8 @@ const ATTEMPT_MS = 10_000;
 /** A read repeats after these waits, so 3 attempts at most. A write goes once. */
 const REPEAT_WAITS_MS = [250, 1_000];
 const REPEAT_STATUS = new Set([502, 503, 504]);
+/** A Response with one of these statuses must have no body. */
+const NO_BODY = new Set([204, 205, 304]);
 
 export interface HostedFetchOptions {
   /** The caller's address as Caddy stated it. Sent as the only `X-Forwarded-For` value. */
@@ -17,6 +19,16 @@ export interface HostedFetchOptions {
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Rejects when the signal fires, so a body read cannot outlive its time limit. */
+const aborted = (signal: AbortSignal) =>
+  new Promise<never>((_, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    else
+      signal.addEventListener("abort", () => reject(signal.reason), {
+        once: true,
+      });
+  });
 
 /**
  * The `fetch` of the hosted server for calls to `/v1`.
@@ -39,12 +51,19 @@ export function createHostedFetch(options: HostedFetchOptions): typeof fetch {
     for (let attempt = 0; attempt < attempts; attempt++) {
       const left = options.deadline - Date.now();
       if (left <= 0) break;
+      const signal = AbortSignal.any([
+        request.signal,
+        AbortSignal.timeout(Math.min(ATTEMPT_MS, left)),
+      ]);
       try {
-        const response = await fetch(request.clone(), {
-          signal: AbortSignal.any([
-            request.signal,
-            AbortSignal.timeout(Math.min(ATTEMPT_MS, left)),
-          ]),
+        const live = await fetch(request.clone(), { signal });
+        // Read the body inside the attempt: a body that stalls after the
+        // headers is a failed attempt too, and a read may then repeat.
+        const body = await Promise.race([live.arrayBuffer(), aborted(signal)]);
+        const response = new Response(NO_BODY.has(live.status) ? null : body, {
+          status: live.status,
+          statusText: live.statusText,
+          headers: live.headers,
         });
         if (!REPEAT_STATUS.has(response.status)) return response;
         answered = response;
@@ -66,7 +85,6 @@ export function createHostedFetch(options: HostedFetchOptions): typeof fetch {
       // The last attempt keeps its answer whole: no wait and no cancelled body.
       if (attempt === attempts - 1 || Date.now() + pause >= options.deadline)
         break;
-      answered?.body?.cancel().catch(() => {});
       await wait(pause);
     }
 

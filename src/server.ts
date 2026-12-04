@@ -112,7 +112,7 @@ export function createServer(overrides?: CreateServerOverrides): McpServer {
 
   // D-24: register authenticated tools only when an API key is configured.
   if (typeof apiKey === "string" && apiKey.length > 0) {
-    registerAuthenticatedTools(server, deps);
+    registerAuthenticatedTools(server, deps, hosted !== undefined);
     logger.debug({ tools: 5 }, "Registered authenticated Hertwill tools");
   }
 
