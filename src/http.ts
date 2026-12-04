@@ -29,6 +29,13 @@ export const GUEST_LIMITS = {
   ceilingDay: 5_000,
 };
 const COUNTED_METHODS = new Set(["tools/call", "resources/read"]);
+/**
+ * Anthropic's outbound ranges (https://platform.claude.com/docs/en/api/ip-addresses,
+ * read 2026-12-04). Claude forwards no address and no user id, so its guests
+ * share one budget. A range that is missing here only gives those guests the
+ * smaller per-address budget.
+ */
+const SHARED_GUEST_RANGES = ["160.79.104.0/21", "153.61.208.0/20"];
 
 // Loopback and private peers are our own proxy (Caddy); the same rule as
 // backend-api's trustProxy.ts.
@@ -91,7 +98,8 @@ const KEY_REFUSED_MS = MINUTE;
  * ponytail: `GET /v1/sync/health` is the cheapest route that needs a key.
  * Replace it with `GET /v1/me` when that exists.
  */
-export function createKeyCheck(apiUrl: string, now: () => number = Date.now) {
+export function createKeyCheck(apiUrl: string) {
+  const now = Date.now;
   const seen = new Map<string, { valid: boolean; until: number }>();
   return async (
     key: string,
@@ -239,14 +247,11 @@ export interface HttpApp {
  * The hosted server: stateless `POST /mcp`. Every request gets a new MCP
  * server and transport, so any restart loses nothing and no session is kept.
  */
-export function createHttpApp(
-  config: Config,
-  cap?: GuestCap,
-  keyCheck?: ReturnType<typeof createKeyCheck>,
-): HttpApp {
-  const guests = cap ?? new GuestCap(config.sharedGuestRanges);
-  const keyIsValid =
-    keyCheck ?? createKeyCheck(config.apiUrl ?? "https://api.hertwill.com");
+export function createHttpApp(config: Config): HttpApp {
+  const guests = new GuestCap(SHARED_GUEST_RANGES);
+  const keyIsValid = createKeyCheck(
+    config.apiUrl ?? "https://api.hertwill.com",
+  );
   const inFlight = new Set<ServerResponse>();
   let draining = false;
 

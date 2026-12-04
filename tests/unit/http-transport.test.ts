@@ -20,8 +20,8 @@ const SEARCH = `${API}/v1/products/search`;
 let app: HttpApp;
 let base: string;
 
-async function start(cap?: GuestCap): Promise<void> {
-  app = createHttpApp(loadConfig(), cap);
+async function start(): Promise<void> {
+  app = createHttpApp(loadConfig());
   await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   mockServer.use(
