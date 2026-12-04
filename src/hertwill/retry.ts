@@ -57,9 +57,12 @@ export function getRetryDelay(response: Response): number {
  * - 429 errors respect `retryAfterSeconds` from the error when available,
  *   overriding the generic exponential backoff with the server-specified delay.
  */
-export function createRetryOptions(): Options {
+export function createRetryOptions(retries = 3): Options {
+  // No repeat also means no wait: `onFailedAttempt` below would hold a 429
+  // for its full `Retry-After` before it gives the error back.
+  if (retries === 0) return { retries: 0 };
   return {
-    retries: 3,
+    retries,
     minTimeout: 1_000,
     factor: 2,
     randomize: true,

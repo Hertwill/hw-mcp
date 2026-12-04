@@ -62,6 +62,10 @@ export interface HertwillClientConfig {
   baseUrl?: string;
   /** Rate limiter to use. If omitted, uses the default module-level singleton. */
   limiter?: Bottleneck;
+  /** The hosted server passes its own `fetch` (time limit, caller headers, read-only repeats). */
+  fetch?: typeof fetch;
+  /** Repeats inside the client. The hosted server passes 0: its `fetch` owns the repeats. */
+  retries?: number;
 }
 
 /**
@@ -76,12 +80,15 @@ export class HertwillClient {
   private limiter: Bottleneck;
   private apiKey?: string;
   private baseUrl: string;
+  private retries?: number;
 
   constructor(config: HertwillClientConfig) {
     this.apiKey = config.apiKey;
     this.baseUrl = config.baseUrl ?? "https://api.hertwill.com";
+    this.retries = config.retries;
     this.api = createClient<paths>({
       baseUrl: this.baseUrl,
+      ...(config.fetch ? { fetch: config.fetch } : {}),
       headers: {
         ...(config.userAgent ? { "User-Agent": config.userAgent } : {}),
         ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
@@ -181,7 +188,7 @@ export class HertwillClient {
         } catch (validationError) {
           throw new AbortError(validationError as Error);
         }
-      }, createRetryOptions()),
+      }, createRetryOptions(this.retries)),
     );
   }
 
@@ -216,7 +223,7 @@ export class HertwillClient {
         } catch (validationError) {
           throw new AbortError(validationError as Error);
         }
-      }, createRetryOptions()),
+      }, createRetryOptions(this.retries)),
     );
   }
 
@@ -415,7 +422,7 @@ export class HertwillClient {
           }
           throw apiError;
         }
-      }, createRetryOptions()),
+      }, createRetryOptions(this.retries)),
     );
   }
 
@@ -535,7 +542,7 @@ export class HertwillClient {
           }
           throw apiError;
         }
-      }, createRetryOptions()),
+      }, createRetryOptions(this.retries)),
     );
   }
 }

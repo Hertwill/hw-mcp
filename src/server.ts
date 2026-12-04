@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import Bottleneck from "bottleneck";
 import { loadConfig } from "./config.js";
 import { HertwillClient } from "./hertwill/client.js";
 import {
@@ -41,6 +42,12 @@ export interface CreateServerOverrides {
    * for stdio single-user mode).
    */
   registry?: RateLimiterRegistry;
+  /**
+   * The hosted server: one server per request, calls to `/v1` through this
+   * `fetch`. `/v1` owns the limits, so the client holds no queue and repeats
+   * nothing by itself.
+   */
+  hosted?: { fetch: typeof fetch };
 }
 
 /**
@@ -60,12 +67,17 @@ export function createServer(overrides?: CreateServerOverrides): McpServer {
       ? overrides.apiKey
       : config.hertwillApiKey;
 
-  const registry = overrides?.registry ?? defaultRegistry;
-  const limiters = registry.get(apiKey);
+  const hosted = overrides?.hosted;
+  // A Bottleneck with no options never waits and has no reservoir.
+  const limiters = hosted
+    ? { public: new Bottleneck(), auth: new Bottleneck() }
+    : (overrides?.registry ?? defaultRegistry).get(apiKey);
   const client = new HertwillClient({
     apiKey,
-    userAgent: `@hertwill/mcp/${pkg.version}`,
+    userAgent: `@hertwill/mcp/${pkg.version}${hosted ? " (hosted)" : ""}`,
     limiter: apiKey ? limiters.auth : limiters.public,
+    baseUrl: config.apiUrl,
+    ...(hosted ? { fetch: hosted.fetch, retries: 0 } : {}),
   });
   const server = new McpServer({
     name: "hertwill-mcp",
@@ -96,12 +108,12 @@ export function createServer(overrides?: CreateServerOverrides): McpServer {
   };
 
   registerPublicTools(server, deps);
-  logger.info({ tools: 8 }, "Registered public Hertwill tools");
+  logger.debug({ tools: 8 }, "Registered public Hertwill tools");
 
   // D-24: register authenticated tools only when an API key is configured.
   if (typeof apiKey === "string" && apiKey.length > 0) {
     registerAuthenticatedTools(server, deps);
-    logger.info({ tools: 5 }, "Registered authenticated Hertwill tools");
+    logger.debug({ tools: 5 }, "Registered authenticated Hertwill tools");
   }
 
   // D-29: register all 5 resources UNCONDITIONALLY — taxonomy endpoints are
@@ -109,14 +121,14 @@ export function createServer(overrides?: CreateServerOverrides): McpServer {
   const taxonomyCache = createTaxonomyCache();
   const resourceDeps: ResourceDeps = { ...deps, taxonomyCache };
   registerResources(server, resourceDeps);
-  logger.info({ resources: 5 }, "Registered Hertwill MCP resources");
+  logger.debug({ resources: 5 }, "Registered Hertwill MCP resources");
 
   // Phase 7: register all 8 prompts UNCONDITIONALLY — prompts return
   // instruction messages, not tool results. Auth-dependent tools are
   // referenced in instructions; availability is checked at execution time.
   const promptDeps: PromptDeps = deps;
   registerPrompts(server, promptDeps);
-  logger.info({ prompts: 8 }, "Registered Hertwill MCP prompts");
+  logger.debug({ prompts: 8 }, "Registered Hertwill MCP prompts");
 
   return server;
 }
