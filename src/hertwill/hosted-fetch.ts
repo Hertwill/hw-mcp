@@ -1,4 +1,5 @@
 import { HertwillApiError } from "../errors/api-error.js";
+import { logger } from "../logger.js";
 
 /** One attempt may take this long. `/v1` over 7 days: 18 of 2.4 million calls took longer. */
 const ATTEMPT_MS = 10_000;
@@ -33,31 +34,53 @@ export function createHostedFetch(options: HostedFetchOptions): typeof fetch {
     }
     const isRead = request.method === "GET";
     const attempts = isRead ? REPEAT_WAITS_MS.length + 1 : 1;
+    let answered: Response | undefined;
 
-    for (let attempt = 0; ; attempt++) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       const left = options.deadline - Date.now();
-      const last = attempt >= attempts - 1 || left <= 0;
+      if (left <= 0) break;
       try {
-        if (left <= 0) throw new Error("deadline passed");
         const response = await fetch(request.clone(), {
-          signal: AbortSignal.timeout(Math.min(ATTEMPT_MS, left)),
+          signal: AbortSignal.any([
+            request.signal,
+            AbortSignal.timeout(Math.min(ATTEMPT_MS, left)),
+          ]),
         });
-        if (last || !REPEAT_STATUS.has(response.status)) return response;
-      } catch {
-        if (last) {
-          // 408 on purpose: mapHertwillError adds "you can retry" to a 5xx,
-          // and that is wrong for a write.
-          throw new HertwillApiError(
-            408,
-            "API_NO_ANSWER",
-            isRead
-              ? "The Hertwill API did not answer. Try again in 30 seconds."
-              : "The Hertwill API did not answer. The change may or may not be saved. Read the current state before you repeat it.",
-            options.correlationId,
-          );
-        }
+        if (!REPEAT_STATUS.has(response.status)) return response;
+        answered = response;
+      } catch (err) {
+        if (request.signal.aborted) throw err; // the caller left: not ours to explain
+        answered = undefined;
+        logger.warn(
+          {
+            event: "api_no_answer",
+            correlationId: options.correlationId,
+            method: request.method,
+            attempt,
+            err,
+          },
+          "api_no_answer",
+        );
       }
-      await wait(REPEAT_WAITS_MS[attempt]);
+      const pause = REPEAT_WAITS_MS[attempt];
+      // The last attempt keeps its answer whole: no wait and no cancelled body.
+      if (attempt === attempts - 1 || Date.now() + pause >= options.deadline)
+        break;
+      answered?.body?.cancel().catch(() => {});
+      await wait(pause);
     }
+
+    // The API answered with a 502, 503 or 504: give that answer back as it is.
+    if (answered) return answered;
+    // 408 on purpose: mapHertwillError adds "you can retry" to a 5xx, and that
+    // is wrong for a write.
+    throw new HertwillApiError(
+      408,
+      "API_NO_ANSWER",
+      isRead
+        ? "The Hertwill API did not answer. Try again in 30 seconds."
+        : "The Hertwill API did not answer. The change may or may not be saved. Read the current state before you repeat it.",
+      options.correlationId,
+    );
   };
 }

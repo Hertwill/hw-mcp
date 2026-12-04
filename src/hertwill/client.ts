@@ -81,11 +81,13 @@ export class HertwillClient {
   private apiKey?: string;
   private baseUrl: string;
   private retries?: number;
+  private hosted: boolean;
 
   constructor(config: HertwillClientConfig) {
     this.apiKey = config.apiKey;
     this.baseUrl = config.baseUrl ?? "https://api.hertwill.com";
     this.retries = config.retries;
+    this.hosted = config.fetch !== undefined;
     this.api = createClient<paths>({
       baseUrl: this.baseUrl,
       ...(config.fetch ? { fetch: config.fetch } : {}),
@@ -169,7 +171,7 @@ export class HertwillClient {
     return this.limiter.schedule(() =>
       pRetry(async () => {
         const { data, error, response } = await fn();
-        updateFromHeaders(this.limiter, response);
+        this.noteLimit(response);
 
         if (error || !response.ok) {
           const apiError = HertwillApiError.fromResponse(
@@ -205,7 +207,7 @@ export class HertwillClient {
     return this.limiter.schedule(() =>
       pRetry(async () => {
         const { data, error, response } = await fn();
-        updateFromHeaders(this.limiter, response);
+        this.noteLimit(response);
 
         if (error || !response.ok) {
           const apiError = HertwillApiError.fromResponse(
@@ -225,6 +227,15 @@ export class HertwillClient {
         }
       }, createRetryOptions(this.retries)),
     );
+  }
+
+  /**
+   * stdio mode slows its own queue when the API says the budget is low. The
+   * hosted server must not: its limiter has no refill, so a low header would
+   * hold the next call of the same request for ever. `/v1` owns the limit there.
+   */
+  private noteLimit(response: Response): void {
+    if (!this.hosted) updateFromHeaders(this.limiter, response);
   }
 
   /**
@@ -411,7 +422,7 @@ export class HertwillClient {
           "/v1/import-list/products/{productId}",
           { params: { path: { productId } } },
         );
-        updateFromHeaders(this.limiter, response);
+        this.noteLimit(response);
         if (error || !response.ok) {
           const apiError = HertwillApiError.fromResponse(
             response,
@@ -531,7 +542,7 @@ export class HertwillClient {
           params: { path: { id: keyId } },
           headers: { Authorization: `Bearer ${jwtToken}` },
         });
-        updateFromHeaders(this.limiter, response);
+        this.noteLimit(response);
         if (error || !response.ok) {
           const apiError = HertwillApiError.fromResponse(
             response,

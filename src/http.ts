@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   createServer as createHttpServer,
   type IncomingMessage,
@@ -62,6 +62,76 @@ export function callerAddress(req: IncomingMessage): string | undefined {
 }
 
 /**
+ * The name a guest's budget is kept under. An IPv6 caller owns a whole /64
+ * (2^64 addresses), so the budget is per /64, not per address.
+ */
+export function budgetKey(ip: string): string {
+  if (isIP(ip) !== 6) return ip;
+  const [head, tail] = ip.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = ip.includes("::")
+    ? [...h, ...Array(8 - h.length - t.length).fill("0"), ...t]
+    : h;
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.toLowerCase().replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
+}
+
+const KEY_VALID_MS = 5 * MINUTE;
+const KEY_REFUSED_MS = MINUTE;
+
+/**
+ * Asks `/v1` if a key is valid, and remembers the answer for a few minutes.
+ *
+ * Needed because `/v1` serves a wrong key on its public routes as a guest: with
+ * no check, `Authorization: Bearer x` would pass the guest cap.
+ * true = valid, false = refused, undefined = the API gave no clear answer.
+ * ponytail: `GET /v1/sync/health` is the cheapest route that needs a key.
+ * Replace it with `GET /v1/me` when that exists.
+ */
+export function createKeyCheck(apiUrl: string, now: () => number = Date.now) {
+  const seen = new Map<string, { valid: boolean; until: number }>();
+  return async (
+    key: string,
+    callerIp: string | undefined,
+    correlationId: string,
+  ): Promise<boolean | undefined> => {
+    const id = createHash("sha256").update(key).digest("base64");
+    const known = seen.get(id);
+    if (known && known.until > now()) return known.valid;
+    let valid: boolean | undefined;
+    try {
+      const res = await createHostedFetch({
+        callerIp,
+        correlationId,
+        deadline: now() + 5_000,
+      })(`${apiUrl}/v1/sync/health`, {
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "User-Agent": "@hertwill/mcp-keycheck",
+        },
+      });
+      // Not awaited: the answer is the status, and a body that never ends must not hold the request.
+      res.body?.cancel().catch(() => {});
+      if (res.status === 200) valid = true;
+      else if (res.status === 401 || res.status === 403) valid = false;
+    } catch {
+      // No answer: hosted-fetch logged it. The caller is capped as a guest.
+    }
+    if (valid !== undefined) {
+      if (seen.size > 10_000) seen.clear();
+      seen.set(id, {
+        valid,
+        until: now() + (valid ? KEY_VALID_MS : KEY_REFUSED_MS),
+      });
+    }
+    return valid;
+  };
+}
+
+/**
  * Fixed-window counters in memory.
  * ponytail: one process, and a restart resets every count. A second instance
  * needs a shared store (Redis).
@@ -94,30 +164,31 @@ export class GuestCap {
   /** Counts `calls` guest calls. Returns 0 when allowed, else the seconds to wait. */
   check(ip: string | undefined, calls: number): number {
     const now = this.now();
-    if (this.counts.size > 50_000) {
+    // Bounded: past the ceiling no new name is made, so a day holds at most
+    // 2 names for each allowed call.
+    if (this.counts.size > 20_000) {
       for (const [k, c] of this.counts)
         if (c.resetAt <= now) this.counts.delete(k);
     }
     const shared = ip !== undefined && this.shared.check(ip, family(ip));
-    const who = shared ? "shared" : (ip ?? "unknown");
+    const who = shared ? "shared" : ip ? budgetKey(ip) : "unknown";
     const limits = shared ? GUEST_LIMITS.shared : GUEST_LIMITS.perAddress;
     let waitSeconds = 0;
     for (let i = 0; i < calls; i++) {
+      const ceiling = this.take("d:all", GUEST_LIMITS.ceilingDay, DAY);
+      if (ceiling) {
+        if (this.counts.get("d:all")?.n === GUEST_LIMITS.ceilingDay + 1)
+          logger.error(
+            { event: "guest_ceiling_reached", limit: GUEST_LIMITS.ceilingDay },
+            "guest_ceiling_reached",
+          );
+        return ceiling;
+      }
       waitSeconds = Math.max(
         waitSeconds,
         this.take(`m:${who}`, limits.minute, MINUTE),
         this.take(`d:${who}`, limits.day, DAY),
       );
-      const ceiling = this.take("d:all", GUEST_LIMITS.ceilingDay, DAY);
-      if (
-        ceiling &&
-        this.counts.get("d:all")?.n === GUEST_LIMITS.ceilingDay + 1
-      )
-        logger.error(
-          { event: "guest_ceiling_reached", limit: GUEST_LIMITS.ceilingDay },
-          "guest_ceiling_reached",
-        );
-      waitSeconds = Math.max(waitSeconds, ceiling);
     }
     return waitSeconds;
   }
@@ -168,8 +239,14 @@ export interface HttpApp {
  * The hosted server: stateless `POST /mcp`. Every request gets a new MCP
  * server and transport, so any restart loses nothing and no session is kept.
  */
-export function createHttpApp(config: Config, cap?: GuestCap): HttpApp {
+export function createHttpApp(
+  config: Config,
+  cap?: GuestCap,
+  keyCheck?: ReturnType<typeof createKeyCheck>,
+): HttpApp {
   const guests = cap ?? new GuestCap(config.sharedGuestRanges);
+  const keyIsValid =
+    keyCheck ?? createKeyCheck(config.apiUrl ?? "https://api.hertwill.com");
   const inFlight = new Set<ServerResponse>();
   let draining = false;
 
@@ -199,15 +276,17 @@ export function createHttpApp(config: Config, cap?: GuestCap): HttpApp {
     const key = bearerKey(req);
     let methods: string[] = [];
     let tool: string | undefined;
+    let caller: "guest" | "key" | "invalid" = key ? "invalid" : "guest";
+    // In flight until this handler ends, not until the socket closes: a caller
+    // that leaves does not stop the work (the shutdown rule in hw-backoffice).
     inFlight.add(res);
     res.on("close", () => {
-      inFlight.delete(res);
       logger.info(
         {
           event: "mcp_request",
           correlationId,
           ip,
-          caller: key ? "key" : "guest",
+          caller,
           methods,
           tool,
           status_code: res.statusCode,
@@ -230,7 +309,8 @@ export function createHttpApp(config: Config, cap?: GuestCap): HttpApp {
       let body: unknown;
       try {
         body = await readBody(req);
-      } catch {
+      } catch (err) {
+        logger.debug({ err, correlationId }, "mcp_bad_body");
         return json(
           res,
           400,
@@ -245,7 +325,23 @@ export function createHttpApp(config: Config, cap?: GuestCap): HttpApp {
       const call = messages.find((m) => m?.method === "tools/call");
       if (typeof call?.params?.name === "string") tool = call.params.name;
 
-      if (!key) {
+      // A key lifts the guest cap only when `/v1` says it is valid.
+      let keyed = false;
+      if (key) {
+        const valid = await keyIsValid(key, ip, correlationId);
+        if (valid === false)
+          return json(
+            res,
+            401,
+            rpcError(
+              "This Hertwill API key is not valid. Make a key on the API keys page of your Hertwill account.",
+            ),
+          );
+        keyed = valid === true;
+        caller = keyed ? "key" : "guest";
+      }
+
+      if (!keyed) {
         const counted = methods.filter((m) => COUNTED_METHODS.has(m)).length;
         const waitSeconds = counted ? guests.check(ip, counted) : 0;
         if (waitSeconds) {
@@ -279,14 +375,21 @@ export function createHttpApp(config: Config, cap?: GuestCap): HttpApp {
         enableJsonResponse: true,
       });
       res.on("close", () => {
-        void transport.close();
-        void mcp.close();
+        // A rejected close must not end the process and cut the other calls.
+        const failed = (err: unknown) =>
+          logger.warn({ err, correlationId }, "mcp_close_failed");
+        transport.close().catch(failed);
+        mcp.close().catch(failed);
       });
       await mcp.connect(transport);
       await transport.handleRequest(req, res, body);
     } catch (err) {
       logger.error({ err, correlationId }, "mcp_request_failed");
       if (!res.headersSent) json(res, 500, rpcError("Internal server error."));
+      // Headers are out: end the response, or it stays in flight until the caller leaves.
+      else res.destroy();
+    } finally {
+      inFlight.delete(res);
     }
   });
 
