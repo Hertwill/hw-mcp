@@ -1,0 +1,48 @@
+name: Deploy hosted MCP to Hetzner
+
+# Same pattern as hw-storefront: CI, then the host pulls this repo and rebuilds
+# the `mcp` service of hw-backoffice's deployments/hetzner/docker-compose.live.yml.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'src/**'
+      - 'docs/resources/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'Dockerfile'
+      - '.github/workflows/deploy.yml'
+
+concurrency:
+  group: deploy-mcp
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 37.27.30.153
+          username: deploy
+          key: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          script: |
+            set -e
+            cd /opt/hw-mcp && git pull --ff-only
+            cd /opt/hertwill/deployments/hetzner
+            docker compose -f docker-compose.live.yml build mcp
+            docker compose -f docker-compose.live.yml up -d mcp
+            for i in $(seq 1 20); do
+              s=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose -f docker-compose.live.yml ps -q mcp)")
+              [ "$s" = healthy ] && echo "mcp deployed and healthy" && exit 0
+              sleep 3
+            done
+            echo "mcp is not healthy after 60 s: $s" && exit 1
