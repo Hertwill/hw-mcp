@@ -1,5 +1,9 @@
 # @hertwill/mcp
 
+> **Use the hosted server instead.** Hertwill now hosts the MCP server at `https://mcp.hertwill.com/mcp/store`: add that address to your AI app and log in with your Hertwill account. No Node.js and no API key to copy. Setup for each app: https://hertwill.com/mcp
+>
+> This npx package keeps working.
+
 A [Model Context Protocol](https://modelcontextprotocol.io) server that wraps the [Hertwill](https://hertwill.com) dropshipping API — letting any MCP-capable AI agent discover products, evaluate margins, manage an import list, and trigger syncs to Shopify/WooCommerce through natural language.
 
 ```bash
