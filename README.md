@@ -133,7 +133,6 @@ Static and dynamic context the agent can read:
 | Brands taxonomy | `hertwill://taxonomy/brands` |
 | Product JSON Schema | `hertwill://schemas/product` |
 | Rate limits guide | `hertwill://docs/rate-limits` |
-| EU shipping guide | `hertwill://docs/eu-shipping` |
 
 ## Configuration
 

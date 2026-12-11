@@ -2,19 +2,18 @@
 name: hertwill-sourcing
 description: >-
   Hertwill dropshipping sourcing playbook for AI agents. Encodes winner
-  heuristics (60% gross-margin floor after EU VAT and ad spend), EU-first
-  shipping rules (prefer EU warehouses, flag CN-only, 20-27% VAT range),
+  heuristics (60% gross-margin floor after EU VAT and ad spend),
   per-category markup bands (not a single multiplier), a category-to-niche
   map with seasonal calendar (Q4, back-to-school, summer peaks), and
   guardrails that prevent common sourcing mistakes. Pairs with the
   @hertwill/mcp server tools for end-to-end product discovery, evaluation,
   import, and store sync.
-version: "1.2.1"
+version: "1.2.2"
 ---
 
 # Hertwill Sourcing Playbook
 
-This Skill gives you the domain knowledge needed to source winning dropshipping products from the Hertwill catalog. It covers five areas: winner heuristics, EU shipping guidance, markup strategy, category-to-niche mapping with seasonal timing, and hard guardrails. Use the Hertwill MCP tools referenced throughout to execute each step.
+This Skill gives you the domain knowledge needed to source winning dropshipping products from the Hertwill catalog. It covers four areas: winner heuristics, markup strategy, category-to-niche mapping with seasonal timing, and hard guardrails. Use the Hertwill MCP tools referenced throughout to execute each step.
 
 ---
 
@@ -43,43 +42,12 @@ The minimum gross margin after EU VAT and estimated ad spend is **60%**.
 
 ### Seasonal Fit
 
-- Cross-reference the seasonal calendar in Section 5 before calling a product a winner. A summer product evaluated in October is a losing pick regardless of margin.
+- Cross-reference the seasonal calendar in Section 4 before calling a product a winner. A summer product evaluated in October is a losing pick regardless of margin.
 - If the product is seasonal, confirm you are within or approaching the relevant season before recommending it.
 
 ---
 
-## 2. EU-First Shipping Guidance
-
-Hertwill serves EU dropshippers. Shipping speed and customs friction are primary conversion drivers.
-
-### Warehouse Preference
-
-- **Prefer products shipping from EU warehouses.** EU-origin shipments mean 3-7 business day delivery, no customs paperwork for EU customers, and higher buyer confidence.
-- Use `get_product` to check the `ships_to` field for EU country codes (DE, FR, NL, ES, IT, PL, etc.).
-
-### CN-Only Products
-
-- **Flag CN-only products explicitly.** China-origin shipments have 14-30 business day delivery times, customs inspection risk, and potential import duties for the end customer.
-- CN-only is not an automatic disqualifier, but the user must understand the trade-off. Surface it clearly in every evaluation.
-
-### VAT Handling
-
-- EU VAT ranges from **20% (e.g., UK) to 27% (e.g., Hungary)** depending on the member state.
-- Always factor VAT into margin calculations by passing the target country's VAT rate to `calculate_margin`. Do not assume a single rate.
-- Common rates: Germany 19%, France 20%, Netherlands 21%, Spain 21%, Italy 22%, Poland 23%, Hungary 27%.
-
-### Lead-Time Expectations
-
-When presenting products, always include expected delivery time:
-
-| Warehouse Origin | Delivery Estimate |
-|------------------|-------------------|
-| EU warehouse     | 3-7 business days |
-| CN warehouse     | 14-30 business days |
-
----
-
-## 3. Markup Strategy
+## 2. Markup Strategy
 
 Use **per-category markup bands**, not a single multiplier. These bands are starting points -- the 60% margin floor from Section 1 always overrides if a band produces a lower margin.
 
@@ -103,7 +71,7 @@ Use **per-category markup bands**, not a single multiplier. These bands are star
 
 ---
 
-## 4. Tool Reference
+## 3. Tool Reference
 
 Use the right tool for each step of the sourcing workflow.
 
@@ -135,7 +103,7 @@ Use the right tool for each step of the sourcing workflow.
 
 ---
 
-## 5. Category-to-Niche Map and Seasonal Calendar
+## 4. Category-to-Niche Map and Seasonal Calendar
 
 ### Category-to-Niche Examples
 
@@ -182,7 +150,7 @@ Timing determines whether a winning product actually sells. Plan sourcing around
 
 ---
 
-## 6. Anti-Rules
+## 5. Anti-Rules
 
 These are hard prohibitions. Violating any of them leads to wasted time, refunds, or store damage.
 

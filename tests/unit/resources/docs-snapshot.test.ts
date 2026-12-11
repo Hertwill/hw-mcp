@@ -11,8 +11,4 @@ describe("docs/resources/*.md content snapshots (D-27 drift gate)", () => {
   it("rate-limits.md content is locked", () => {
     expect(hash("../../../docs/resources/rate-limits.md")).toMatchSnapshot();
   });
-
-  it("eu-shipping.md content is locked", () => {
-    expect(hash("../../../docs/resources/eu-shipping.md")).toMatchSnapshot();
-  });
 });

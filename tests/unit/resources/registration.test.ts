@@ -4,7 +4,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createServer } from "../../../src/server.js";
 
 const EXPECTED_RESOURCE_URIS = [
-  "hertwill://docs/eu-shipping",
   "hertwill://docs/rate-limits",
   "hertwill://schemas/product",
   "hertwill://taxonomy/brands",
@@ -49,7 +48,7 @@ describe("Phase 6: resources registration (RES-01..05)", () => {
     vi.restoreAllMocks();
   });
 
-  it("resources/list returns all 5 Phase-6 URIs", async () => {
+  it("resources/list returns all 4 Phase-6 URIs", async () => {
     const { resources } = await client.listResources();
     const uris = resources.map((r) => r.uri).sort();
     expect(uris).toEqual(EXPECTED_RESOURCE_URIS);
@@ -69,14 +68,6 @@ describe("Phase 6: resources registration (RES-01..05)", () => {
     });
     expect(res.contents[0].mimeType).toBe("text/markdown");
     expect(String(res.contents[0].text)).toContain("60 requests per minute");
-  });
-
-  it("docs/eu-shipping returns markdown with VAT context", async () => {
-    const res = await client.readResource({
-      uri: "hertwill://docs/eu-shipping",
-    });
-    expect(res.contents[0].mimeType).toBe("text/markdown");
-    expect(String(res.contents[0].text)).toContain("VAT");
   });
 
   it("taxonomy/categories returns cached JSON data", async () => {
