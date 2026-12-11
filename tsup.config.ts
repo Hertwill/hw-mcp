@@ -9,5 +9,5 @@ export default defineConfig({
     js: "#!/usr/bin/env node",
   },
   onSuccess:
-    "chmod +x dist/index.js && mkdir -p dist/docs/resources && cp docs/resources/rate-limits.md docs/resources/eu-shipping.md docs/resources/product.schema.json dist/docs/resources/",
+    "chmod +x dist/index.js && mkdir -p dist/docs/resources && cp docs/resources/rate-limits.md docs/resources/product.schema.json dist/docs/resources/",
 });

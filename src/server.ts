@@ -104,7 +104,7 @@ export function createServer(overrides?: CreateServerOverrides): McpServer {
     logger.info({ tools: 5 }, "Registered authenticated Hertwill tools");
   }
 
-  // D-29: register all 5 resources UNCONDITIONALLY — taxonomy endpoints are
+  // D-29: register all 4 resources UNCONDITIONALLY — taxonomy endpoints are
   // public on Hertwill's side; schema + docs resources are static.
   const taxonomyCache = createTaxonomyCache();
   const resourceDeps: ResourceDeps = { ...deps, taxonomyCache };
