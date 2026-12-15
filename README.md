@@ -6,6 +6,10 @@
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server that wraps the [Hertwill](https://hertwill.com) dropshipping API — letting any MCP-capable AI agent discover products, evaluate margins, manage an import list, and trigger syncs to Shopify/WooCommerce through natural language.
 
+**The main way to connect is the hosted server: `https://mcp.hertwill.com/mcp`.** Nothing to install; you sign in with your Hertwill account. Steps and the tool list: [hertwill.com/mcp](https://hertwill.com/mcp).
+
+This package is the second way. It runs the same tools on your own machine, with an API key:
+
 ```bash
 npx @hertwill/mcp
 ```
