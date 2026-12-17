@@ -1,7 +1,7 @@
 {
   "name": "@hertwill/mcp",
   "display_name": "Hertwill MCP",
-  "description": "MCP server for the Hertwill dropshipping API — search products, evaluate margins, manage import lists, and sync to Shopify/WooCommerce through natural language from any AI agent.",
+  "description": "Hosted at mcp.hertwill.com/mcp/store (main way to connect, steps at hertwill.com/mcp); this package is the local option. MCP server for the Hertwill dropshipping API — search products, evaluate margins, manage import lists, and sync to Shopify/WooCommerce through natural language from any AI agent.",
   "short_description": "AI-powered Hertwill product sourcing for dropshippers",
   "author": {
     "name": "Hertwill",
